@@ -36,6 +36,7 @@ namespace ActionCombat.Combat
     {
         Light,
         Heavy,
-        Special
+        Special,
+        Critical
     }
 }

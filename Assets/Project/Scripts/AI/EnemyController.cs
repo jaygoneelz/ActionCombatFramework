@@ -6,33 +6,32 @@ using SM = ActionCombat.Core.StateMachine.StateMachine;
 namespace ActionCombat.AI
 {
     /// <summary>
-    /// Enemy orchestrator. Same state machine pattern as player.
-    /// Manages AI states: Idle, Patrol, Chase, Attack, Stagger, Death.
+    /// Enemy orchestrator. Uses data-driven EnemyData ScriptableObjects
+    /// for per-archetype configuration. Same FSM pattern as player.
     /// </summary>
     [RequireComponent(typeof(HealthComponent))]
     public class EnemyController : MonoBehaviour
     {
-        [Header("AI Settings")]
-        [SerializeField] private float detectionRange = 10f;
-        [SerializeField] private float attackRange = 2f;
-        [SerializeField] private float moveSpeed = 3.5f;
-        [SerializeField] private float rotationSpeed = 8f;
-        [SerializeField] private float attackCooldown = 1.5f;
+        [Header("Data Configuration")]
+        [SerializeField] private EnemyData enemyData;
 
         [Header("References")]
         [SerializeField] private HitboxController hitbox;
 
-        // Public access for states
-        public float DetectionRange => detectionRange;
-        public float AttackRange => attackRange;
-        public float MoveSpeed => moveSpeed;
-        public float RotationSpeed => rotationSpeed;
-        public float AttackCooldown => attackCooldown;
+        // Properties — use EnemyData values with fallback defaults
+        public float DetectionRange => enemyData != null ? enemyData.detectionRange : 10f;
+        public float AttackRange => enemyData != null ? enemyData.attackRange : 2f;
+        public float MoveSpeed => enemyData != null ? enemyData.moveSpeed : 3.5f;
+        public float RotationSpeed => enemyData != null ? enemyData.rotationSpeed : 8f;
+        public float AttackCooldown => enemyData != null ? enemyData.attackCooldown : 1.5f;
+        public float AttackDamage => enemyData != null ? enemyData.attackDamage : 15f;
+        public float AttackStagger => enemyData != null ? enemyData.attackStagger : 0.4f;
         public HitboxController Hitbox => hitbox;
         public HealthComponent Health { get; private set; }
         public Transform Target { get; set; }
         public CharacterController CharController { get; private set; }
         public SM DebugStateMachine => stateMachine;
+        public EnemyData Data => enemyData;
 
         private SM stateMachine;
 
@@ -51,18 +50,43 @@ namespace ActionCombat.AI
             Health = GetComponent<HealthComponent>();
             CharController = GetComponent<CharacterController>();
 
+            // Apply data-driven health
+            if (enemyData != null)
+            {
+                Health.SetMaxHealth(enemyData.maxHealth);
+                gameObject.name = enemyData.enemyName;
+            }
+
             Health.OnDamaged += OnDamaged;
             Health.OnDeath += OnDeath;
 
+            ApplyBodyColor();
             InitialiseStateMachine();
         }
 
         private void Start()
         {
-            // Find the player
             var player = FindObjectOfType<ActionCombat.Player.PlayerController>();
             if (player != null)
                 Target = player.transform;
+        }
+
+        /// <summary>
+        /// Apply body colour from EnemyData to the child renderer.
+        /// Creates a new material instance to avoid shared material issues.
+        /// </summary>
+        private void ApplyBodyColor()
+        {
+            if (enemyData == null) return;
+
+            Renderer rend = GetComponentInChildren<Renderer>();
+            if (rend != null)
+            {
+                // Create instance so we don't modify the shared material
+                Material mat = new Material(rend.sharedMaterial);
+                mat.color = enemyData.bodyColor;
+                rend.material = mat;
+            }
         }
 
         private void InitialiseStateMachine()
@@ -75,29 +99,29 @@ namespace ActionCombat.AI
             StaggerState = new EnemyStaggerState(stateMachine, this);
             DeathState = new EnemyDeathState(stateMachine, this);
 
-            // Idle: detect player → chase
+            // Idle: detect player -> chase
             IdleState.AddTransition(new Transition(
-                "Idle→Chase", ChaseState,
-                () => Target != null && DistanceToTarget() < detectionRange));
+                "Idle->Chase", ChaseState,
+                () => Target != null && DistanceToTarget() < DetectionRange));
 
-            // Chase: in range → attack, lost target → idle
+            // Chase: in range -> attack, lost target -> idle
             ChaseState.AddTransition(new Transition(
-                "Chase→Attack", AttackState,
-                () => DistanceToTarget() < attackRange &&
-                      Time.time - LastAttackTime > attackCooldown));
+                "Chase->Attack", AttackState,
+                () => DistanceToTarget() < AttackRange &&
+                      Time.time - LastAttackTime > AttackCooldown));
 
             ChaseState.AddTransition(new Transition(
-                "Chase→Idle", IdleState,
-                () => Target == null || DistanceToTarget() > detectionRange * 1.5f));
+                "Chase->Idle", IdleState,
+                () => Target == null || DistanceToTarget() > DetectionRange * 1.5f));
 
-            // Attack: complete → chase
+            // Attack: complete -> chase
             AttackState.AddTransition(new Transition(
-                "Attack→Chase", ChaseState,
+                "Attack->Chase", ChaseState,
                 () => AttackState.IsComplete));
 
-            // Stagger: complete → chase
+            // Stagger: complete -> chase
             StaggerState.AddTransition(new Transition(
-                "Stagger→Chase", ChaseState,
+                "Stagger->Chase", ChaseState,
                 () => StaggerState.IsComplete && Health.IsAlive));
 
             stateMachine.Initialise(IdleState);
@@ -124,7 +148,7 @@ namespace ActionCombat.AI
 
             Quaternion targetRot = Quaternion.LookRotation(direction.normalized);
             transform.rotation = Quaternion.Slerp(
-                transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
+                transform.rotation, targetRot, RotationSpeed * Time.deltaTime);
         }
 
         public void MoveTowardsTarget()
@@ -135,7 +159,7 @@ namespace ActionCombat.AI
             direction.y = 0f;
             direction.Normalize();
 
-            Vector3 move = direction * moveSpeed * Time.deltaTime;
+            Vector3 move = direction * MoveSpeed * Time.deltaTime;
             move.y = -9.81f * Time.deltaTime; // gravity
             CharController.Move(move);
         }
@@ -154,13 +178,11 @@ namespace ActionCombat.AI
 
         private void OnDrawGizmosSelected()
         {
-            // Detection range
             Gizmos.color = new Color(1f, 1f, 0f, 0.2f);
-            Gizmos.DrawWireSphere(transform.position, detectionRange);
+            Gizmos.DrawWireSphere(transform.position, DetectionRange);
 
-            // Attack range
             Gizmos.color = new Color(1f, 0f, 0f, 0.3f);
-            Gizmos.DrawWireSphere(transform.position, attackRange);
+            Gizmos.DrawWireSphere(transform.position, AttackRange);
         }
 
         private void OnDestroy()

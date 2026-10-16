@@ -35,6 +35,17 @@ namespace ActionCombat.Combat
             currentHealth = maxHealth;
         }
 
+        /// <summary>
+        /// Override max health at runtime (used by data-driven enemies).
+        /// Resets current health to the new max.
+        /// </summary>
+        public void SetMaxHealth(float newMax)
+        {
+            maxHealth = newMax;
+            currentHealth = newMax;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        }
+
         public void TakeDamage(DamageData damage)
         {
             if (!IsAlive) return;
@@ -62,7 +73,6 @@ namespace ActionCombat.Combat
 
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
             OnDamaged?.Invoke(damage);
-
 
             if (currentHealth <= 0f)
             {
