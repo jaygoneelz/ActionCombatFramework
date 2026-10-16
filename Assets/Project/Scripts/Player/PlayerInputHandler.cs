@@ -39,6 +39,7 @@ namespace ActionCombat.Player
 
         private void OnEnable()
         {
+            if (inputActions == null) inputActions = new PlayerInputActions();
             inputActions.Player.Enable();
 
             inputActions.Player.LightAttack.performed += OnLightAttack;
@@ -50,6 +51,7 @@ namespace ActionCombat.Player
 
         private void OnDisable()
         {
+            if (inputActions == null) return;
             inputActions.Player.LightAttack.performed -= OnLightAttack;
             inputActions.Player.HeavyAttack.performed -= OnHeavyAttack;
             inputActions.Player.Dodge.performed -= OnDodge;
