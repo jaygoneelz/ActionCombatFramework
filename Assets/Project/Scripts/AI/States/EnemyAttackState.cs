@@ -60,14 +60,14 @@ namespace ActionCombat.AI
             {
                 hitboxActivated = true;
                 if (enemy.Hitbox != null)
-                    enemy.Hitbox.EnableHitbox(enemy.AttackDamage, enemy.AttackStagger);
+                    enemy.Hitbox.Activate();
             }
 
             // Deactivate hitbox at 50%
             if (hitboxActivated && progress >= 0.5f)
             {
                 if (enemy.Hitbox != null)
-                    enemy.Hitbox.DisableHitbox();
+                    enemy.Hitbox.Deactivate();
                 hitboxActivated = false;
             }
 
@@ -81,7 +81,7 @@ namespace ActionCombat.AI
         {
             base.Exit();
             if (enemy.Hitbox != null)
-                enemy.Hitbox.DisableHitbox();
+                enemy.Hitbox.Deactivate();
         }
     }
 }
