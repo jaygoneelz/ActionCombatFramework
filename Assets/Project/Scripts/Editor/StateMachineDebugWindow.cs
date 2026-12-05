@@ -7,33 +7,26 @@ using SM = ActionCombat.Core.StateMachine.StateMachine;
 
 namespace ActionCombat.EditorTools
 {
-    /// <summary>
-    /// Dockable Editor Window: live state machine visualization.
-    /// Shows current state, transitions, history, and timing.
-    /// Window > ActionCombat > State Machine Debugger
-    /// </summary>
     public class StateMachineDebugWindow : EditorWindow
     {
-        private Vector2 scrollPosition;
         private SM trackedStateMachine;
-        private string trackedName = "None";
+        private string trackedName = "No selection";
+        private Vector2 scrollPosition;
         private bool autoTrackSelection = true;
         private bool showTransitions = true;
         private bool showHistory = true;
-        private int maxHistoryDisplay = 15;
 
-        // Styles
-        private GUIStyle headerStyle;
-        private GUIStyle stateBoxStyle;
-        private GUIStyle activeTransitionStyle;
-        private GUIStyle inactiveTransitionStyle;
-        private bool stylesInitialised;
+        private GUIStyle sectionStyle;
+        private GUIStyle stateStyle;
+        private GUIStyle metricLabelStyle;
+        private GUIStyle metricValueStyle;
+        private bool stylesReady;
 
         [MenuItem("Window/ActionCombat/State Machine Debugger")]
         public static void ShowWindow()
         {
             var window = GetWindow<StateMachineDebugWindow>("SM Debugger");
-            window.minSize = new Vector2(320, 400);
+            window.minSize = new Vector2(360, 440);
         }
 
         private void OnEnable()
@@ -46,213 +39,224 @@ namespace ActionCombat.EditorTools
             EditorApplication.update -= Repaint;
         }
 
-        private void InitStyles()
+        private void InitialiseStyles()
         {
-            if (stylesInitialised) return;
+            if (stylesReady && sectionStyle != null && stateStyle != null && metricLabelStyle != null && metricValueStyle != null) return;
 
-            headerStyle = new GUIStyle(EditorStyles.boldLabel)
+            sectionStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
-                fontSize = 13,
-                normal = { textColor = new Color(0.4f, 0.8f, 1f) }
+                fontSize = 10,
+                normal = { textColor = new Color(0.45f, 0.78f, 1f) }
             };
-
-            stateBoxStyle = new GUIStyle(EditorStyles.helpBox)
+            stateStyle = new GUIStyle(EditorStyles.boldLabel)
             {
-                fontSize = 16,
-                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Color.white },
-                fixedHeight = 50
+                fontSize = 22,
+                normal = { textColor = Color.white }
             };
-
-            activeTransitionStyle = new GUIStyle(EditorStyles.label)
+            metricLabelStyle = new GUIStyle(EditorStyles.miniLabel)
             {
-                normal = { textColor = new Color(0.3f, 1f, 0.3f) },
-                fontStyle = FontStyle.Bold
+                normal = { textColor = new Color(0.6f, 0.66f, 0.74f) }
             };
-
-            inactiveTransitionStyle = new GUIStyle(EditorStyles.label)
+            metricValueStyle = new GUIStyle(EditorStyles.boldLabel)
             {
-                normal = { textColor = new Color(0.6f, 0.6f, 0.6f) }
+                fontSize = 12,
+                normal = { textColor = new Color(0.92f, 0.96f, 1f) }
             };
-
-            stylesInitialised = true;
+            stylesReady = true;
         }
 
         private void OnGUI()
         {
-            InitStyles();
+            InitialiseStyles();
+            DrawToolbar();
 
-            // Toolbar
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-            autoTrackSelection = GUILayout.Toggle(autoTrackSelection, "Auto-Track Selection",
-                EditorStyles.toolbarButton, GUILayout.Width(130));
-            showTransitions = GUILayout.Toggle(showTransitions, "Transitions",
-                EditorStyles.toolbarButton, GUILayout.Width(80));
-            showHistory = GUILayout.Toggle(showHistory, "History",
-                EditorStyles.toolbarButton, GUILayout.Width(60));
-            GUILayout.FlexibleSpace();
-            EditorGUILayout.EndHorizontal();
-
-            // Auto-track selected GameObject
             if (autoTrackSelection && Selection.activeGameObject != null)
-            {
                 TryTrackGameObject(Selection.activeGameObject);
-            }
 
             if (!Application.isPlaying)
             {
-                EditorGUILayout.HelpBox("Enter Play Mode to debug state machines.\n\nSelect a GameObject with PlayerController or EnemyController.", MessageType.Info);
+                DrawEmptyState("Enter Play Mode", "Select a Player or Enemy to inspect live state changes.");
                 return;
             }
 
             if (trackedStateMachine == null)
             {
-                EditorGUILayout.HelpBox("No state machine tracked.\n\nSelect a Player or Enemy in the Hierarchy.", MessageType.Warning);
+                DrawEmptyState("No actor selected", "Choose a Player or Enemy in the Hierarchy to begin tracking.");
                 return;
             }
 
             scrollPosition = EditorGUILayout.BeginScrollView(scrollPosition);
-
-            DrawHeader();
-            EditorGUILayout.Space(5);
-            DrawCurrentState();
-            EditorGUILayout.Space(5);
+            EditorGUILayout.Space(8);
+            DrawLiveHeader();
+            EditorGUILayout.Space(8);
+            DrawStateCard();
 
             if (showTransitions)
             {
+                EditorGUILayout.Space(10);
                 DrawTransitions();
-                EditorGUILayout.Space(5);
             }
 
             if (showHistory)
             {
+                EditorGUILayout.Space(10);
                 DrawHistory();
             }
 
+            EditorGUILayout.Space(8);
             EditorGUILayout.EndScrollView();
         }
 
-        private void DrawHeader()
+        private void DrawToolbar()
         {
-            EditorGUILayout.LabelField("TRACKING", headerStyle);
-            EditorGUILayout.LabelField($"Entity: {trackedName}", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            autoTrackSelection = GUILayout.Toggle(autoTrackSelection, "Auto-track", EditorStyles.toolbarButton, GUILayout.Width(82));
+            showTransitions = GUILayout.Toggle(showTransitions, "Transitions", EditorStyles.toolbarButton, GUILayout.Width(82));
+            showHistory = GUILayout.Toggle(showHistory, "History", EditorStyles.toolbarButton, GUILayout.Width(62));
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(Application.isPlaying ? "LIVE" : "OFFLINE", EditorStyles.miniLabel, GUILayout.Width(44));
+            EditorGUILayout.EndHorizontal();
         }
 
-        private void DrawCurrentState()
+        private void DrawLiveHeader()
         {
-            EditorGUILayout.LabelField("CURRENT STATE", headerStyle);
-
-            string currentName = trackedStateMachine.CurrentState?.Name ?? "None";
-            string prevName = trackedStateMachine.PreviousState?.Name ?? "None";
-
-            // Big state name box
-            Color oldBg = GUI.backgroundColor;
-            GUI.backgroundColor = new Color(0.2f, 0.6f, 0.3f);
-            EditorGUILayout.LabelField(currentName, stateBoxStyle);
-            GUI.backgroundColor = oldBg;
-
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
             EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("Previous:", GUILayout.Width(60));
-            EditorGUILayout.LabelField(prevName, EditorStyles.boldLabel);
+            GUILayout.Label("LIVE STATE MONITOR", sectionStyle);
+            GUILayout.FlexibleSpace();
+            Color oldColor = GUI.color;
+            GUI.color = new Color(0.25f, 0.95f, 0.56f);
+            GUILayout.Label("LIVE", EditorStyles.miniBoldLabel, GUILayout.Width(28));
+            GUI.color = oldColor;
             EditorGUILayout.EndHorizontal();
+            GUILayout.Label(trackedName, EditorStyles.boldLabel);
+            EditorGUILayout.EndVertical();
+        }
 
+        private void DrawStateCard()
+        {
+            string current = trackedStateMachine.CurrentState?.Name ?? "None";
+            string previous = trackedStateMachine.PreviousState?.Name ?? "None";
+            Color originalColor = GUI.backgroundColor;
+            GUI.backgroundColor = GetStateColor(current);
+
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            GUI.backgroundColor = originalColor;
+            GUILayout.Label("CURRENT STATE", sectionStyle);
+            GUILayout.Label(current, stateStyle, GUILayout.Height(30));
             EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("Time:", GUILayout.Width(60));
-            EditorGUILayout.LabelField($"{trackedStateMachine.TimeInCurrentState:F2}s", EditorStyles.boldLabel);
+            DrawMetric("PREVIOUS", previous);
+            DrawMetric("TIME", trackedStateMachine.TimeInCurrentState.ToString("F2") + "s");
+            DrawMetric("EVENTS", trackedStateMachine.TransitionHistory.Count.ToString());
             EditorGUILayout.EndHorizontal();
+            EditorGUILayout.EndVertical();
+        }
+
+        private void DrawMetric(string label, string value)
+        {
+            EditorGUILayout.BeginVertical(GUILayout.MinWidth(72));
+            GUILayout.Label(label, metricLabelStyle);
+            GUILayout.Label(value, metricValueStyle);
+            EditorGUILayout.EndVertical();
         }
 
         private void DrawTransitions()
         {
-            EditorGUILayout.LabelField("TRANSITIONS", headerStyle);
-
-            if (trackedStateMachine.CurrentState is State state)
+            GUILayout.Label("AVAILABLE TRANSITIONS", sectionStyle);
+            if (!(trackedStateMachine.CurrentState is State state) || state.Transitions.Count == 0)
             {
-                if (state.Transitions.Count == 0)
+                EditorGUILayout.HelpBox("No transitions are available from this state.", MessageType.None);
+                return;
+            }
+
+            foreach (var transition in state.Transitions)
+            {
+                bool isReady = false;
+                try
                 {
-                    EditorGUILayout.LabelField("  (no transitions from this state)");
-                    return;
+                    isReady = transition.Condition();
+                }
+                catch
+                {
+                    // Conditions can be briefly unavailable while Unity changes frames.
                 }
 
-                foreach (var t in state.Transitions)
-                {
-                    bool conditionMet = false;
-                    try
-                    {
-                        conditionMet = t.Condition();
-                    }
-                    catch
-                    {
-                        // Condition evaluation may fail during frame gaps
-                    }
+                Color previousColor = GUI.backgroundColor;
+                GUI.backgroundColor = isReady ? new Color(0.22f, 0.78f, 0.4f) : new Color(0.32f, 0.36f, 0.45f);
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                GUI.backgroundColor = previousColor;
 
-                    EditorGUILayout.BeginHorizontal();
+                Color previousTextColor = GUI.color;
+                GUI.color = isReady ? new Color(0.25f, 1f, 0.56f) : new Color(0.62f, 0.67f, 0.76f);
+                GUILayout.Label(isReady ? "READY" : "WAIT", EditorStyles.miniBoldLabel, GUILayout.Width(42));
+                GUI.color = previousTextColor;
 
-                    // Status indicator
-                    GUIStyle style = conditionMet ? activeTransitionStyle : inactiveTransitionStyle;
-                    string icon = conditionMet ? "● " : "○ ";
-                    EditorGUILayout.LabelField(icon + t.Name, style);
-
-                    // Target state
-                    EditorGUILayout.LabelField("→ " + t.TargetState.Name,
-                        GUILayout.Width(120));
-
-                    EditorGUILayout.EndHorizontal();
-                }
+                GUILayout.Label(transition.Name, EditorStyles.label);
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("> " + transition.TargetState.Name, EditorStyles.miniBoldLabel, GUILayout.Width(100));
+                EditorGUILayout.EndHorizontal();
             }
         }
 
         private void DrawHistory()
         {
-            EditorGUILayout.LabelField("TRANSITION HISTORY", headerStyle);
-
+            GUILayout.Label("RECENT TRANSITIONS", sectionStyle);
             var history = trackedStateMachine.TransitionHistory;
             if (history.Count == 0)
             {
-                EditorGUILayout.LabelField("  (no transitions yet)");
+                EditorGUILayout.HelpBox("No transitions recorded yet.", MessageType.None);
                 return;
             }
 
-            int start = Mathf.Max(0, history.Count - maxHistoryDisplay);
-            for (int i = history.Count - 1; i >= start; i--)
+            int first = Mathf.Max(0, history.Count - 10);
+            for (int index = history.Count - 1; index >= first; index--)
             {
-                var record = history[i];
-                float age = Time.time - record.Time;
-
-                // Fade older entries
-                Color oldColor = GUI.color;
-                float alpha = Mathf.Lerp(0.4f, 1f, 1f - (age / 10f));
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Max(0.3f, alpha));
-
-                EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"[{record.Time:F1}s]", GUILayout.Width(50));
-                EditorGUILayout.LabelField($"{record.FromState} → {record.ToState}");
-                EditorGUILayout.LabelField(record.Reason, GUILayout.Width(100));
+                var record = history[index];
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                GUILayout.Label(record.Time.ToString("F1") + "s", EditorStyles.miniLabel, GUILayout.Width(40));
+                GUILayout.Label(record.FromState + " > " + record.ToState, EditorStyles.label);
+                GUILayout.FlexibleSpace();
+                GUILayout.Label(record.Reason, EditorStyles.miniLabel, GUILayout.Width(88));
                 EditorGUILayout.EndHorizontal();
-
-                GUI.color = oldColor;
             }
         }
 
-        private void TryTrackGameObject(GameObject go)
+        private void DrawEmptyState(string title, string detail)
         {
-            // Try Player
-            var player = go.GetComponent<PlayerController>();
+            EditorGUILayout.Space(24);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            GUILayout.Label(title, stateStyle, GUILayout.Height(34));
+            GUILayout.Label(detail, EditorStyles.wordWrappedLabel);
+            EditorGUILayout.EndVertical();
+        }
+
+        private static Color GetStateColor(string stateName)
+        {
+            if (stateName.Contains("LightAttack")) return new Color(0.98f, 0.58f, 0.18f);
+            if (stateName.Contains("HeavyAttack")) return new Color(1f, 0.28f, 0.22f);
+            if (stateName.Contains("Dodge")) return new Color(0.2f, 0.78f, 1f);
+            if (stateName.Contains("Block")) return new Color(0.58f, 0.5f, 1f);
+            if (stateName.Contains("Stagger")) return new Color(0.92f, 0.28f, 0.78f);
+            if (stateName.Contains("Dead")) return new Color(0.38f, 0.4f, 0.45f);
+            return new Color(0.26f, 0.82f, 0.5f);
+        }
+
+        private void TryTrackGameObject(GameObject gameObject)
+        {
+            var player = gameObject.GetComponent<PlayerController>();
             if (player != null)
             {
                 trackedStateMachine = player.DebugStateMachine;
-                trackedName = go.name + " (Player)";
+                trackedName = gameObject.name + " / Player";
                 return;
             }
 
-            // Try Enemy
-            var enemy = go.GetComponent<EnemyController>();
+            var enemy = gameObject.GetComponent<EnemyController>();
             if (enemy != null)
             {
                 trackedStateMachine = enemy.DebugStateMachine;
-                trackedName = go.name + " (Enemy)";
-                return;
+                trackedName = gameObject.name + " / Enemy";
             }
         }
     }

@@ -9,7 +9,7 @@ namespace ActionCombat.EditorTools
     /// detection range, attack range, current state, target line.
     /// </summary>
     [CustomEditor(typeof(EnemyController))]
-    public class EnemyDebugGizmos : Editor
+    public class EnemyDebugGizmos : UnityEditor.Editor
     {
         private void OnSceneGUI()
         {
