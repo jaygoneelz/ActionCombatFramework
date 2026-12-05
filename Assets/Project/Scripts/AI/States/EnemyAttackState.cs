@@ -3,16 +3,20 @@ using UnityEngine;
 
 namespace ActionCombat.AI
 {
-    public class EnemyAttackState : EnemyState
+    public class EnemyAttackState : State
     {
+        private EnemyController enemy;
         private float attackTimer;
-        private float attackDuration = 0.6f;
+        private float attackDuration;
         private bool hitboxActivated;
 
         public bool IsComplete { get; private set; }
 
         public EnemyAttackState(StateMachine stateMachine, EnemyController enemy)
-            : base("EnemyAttack", stateMachine, enemy) { }
+            : base("EnemyAttack", stateMachine)
+        {
+            this.enemy = enemy;
+        }
 
         public override void Enter()
         {
@@ -22,46 +26,53 @@ namespace ActionCombat.AI
             hitboxActivated = false;
             enemy.LastAttackTime = Time.time;
 
-            // Face the player before attacking
+            // Face target before swinging
             enemy.RotateTowardsTarget();
+            enemy.SetAnimSpeed(0f);
 
-            UnityEngine.Debug.Log($"[AI] {enemy.gameObject.name} attacking!");
+            // Drive the animator
+            enemy.PlayAttackAnim();
+
+            // Scale duration by attack cooldown so heavier enemies swing slower
+            attackDuration = Mathf.Max(0.9f, enemy.AttackCooldown * 0.6f);
         }
 
         public override void Execute()
         {
             base.Execute();
-
             attackTimer += Time.deltaTime;
-            float normalisedTime = attackTimer / attackDuration;
 
-            // Hitbox active: 25% to 50%
-            if (normalisedTime >= 0.25f && normalisedTime < 0.5f)
+            float progress = attackTimer / attackDuration;
+
+            // Small lunge forward during 15-40% of attack
+            if (progress > 0.15f && progress < 0.4f)
             {
-                if (!hitboxActivated && enemy.Hitbox != null)
+                if (enemy.CharController != null)
                 {
-                    hitboxActivated = true;
-                    enemy.Hitbox.Activate();
+                    Vector3 fwd = enemy.transform.forward * 2f * Time.deltaTime;
+                    fwd.y = -9.81f * Time.deltaTime;
+                    enemy.CharController.Move(fwd);
                 }
             }
-            else if (normalisedTime >= 0.5f && hitboxActivated)
+
+            // Activate hitbox at 25% of attack
+            if (!hitboxActivated && progress >= 0.25f)
             {
+                hitboxActivated = true;
+                if (enemy.Hitbox != null)
+                    enemy.Hitbox.EnableHitbox(enemy.AttackDamage, enemy.AttackStagger);
+            }
+
+            // Deactivate hitbox at 50%
+            if (hitboxActivated && progress >= 0.5f)
+            {
+                if (enemy.Hitbox != null)
+                    enemy.Hitbox.DisableHitbox();
                 hitboxActivated = false;
-                if (enemy.Hitbox != null) enemy.Hitbox.Deactivate();
             }
 
-            // Small lunge forward
-            if (normalisedTime > 0.15f && normalisedTime < 0.4f)
+            if (attackTimer >= attackDuration)
             {
-                Vector3 forward = enemy.transform.forward * 3f * Time.deltaTime;
-                forward.y = -9.81f * Time.deltaTime;
-                if (enemy.CharController != null)
-                    enemy.CharController.Move(forward);
-            }
-
-            if (normalisedTime >= 1f)
-            {
-                if (enemy.Hitbox != null) enemy.Hitbox.Deactivate();
                 IsComplete = true;
             }
         }
@@ -69,8 +80,8 @@ namespace ActionCombat.AI
         public override void Exit()
         {
             base.Exit();
-            if (enemy.Hitbox != null) enemy.Hitbox.Deactivate();
-            hitboxActivated = false;
+            if (enemy.Hitbox != null)
+                enemy.Hitbox.DisableHitbox();
         }
     }
 }

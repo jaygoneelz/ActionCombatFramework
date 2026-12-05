@@ -33,11 +33,11 @@ namespace ActionCombat.Editor
             // Quick, fragile, aggressive — tests reaction time
             CreateData("FastRusher", new Color(0.15f, 0.1f, 0.3f),
                 maxHealth: 40f,
-                moveSpeed: 6f,
+                moveSpeed: 4f,
                 rotationSpeed: 12f,
-                detectionRange: 15f,
+                detectionRange: 12f,
                 attackRange: 1.8f,
-                attackCooldown: 0.8f,
+                attackCooldown: 1.8f,
                 attackDamage: 12f,
                 attackStagger: 0.2f);
 

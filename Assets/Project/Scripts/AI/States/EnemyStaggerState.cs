@@ -3,15 +3,19 @@ using UnityEngine;
 
 namespace ActionCombat.AI
 {
-    public class EnemyStaggerState : EnemyState
+    public class EnemyStaggerState : State
     {
+        private EnemyController enemy;
         private float staggerTimer;
         private float staggerDuration;
 
         public bool IsComplete { get; private set; }
 
         public EnemyStaggerState(StateMachine stateMachine, EnemyController enemy)
-            : base("EnemyStagger", stateMachine, enemy) { }
+            : base("EnemyStagger", stateMachine)
+        {
+            this.enemy = enemy;
+        }
 
         public void SetStaggerDuration(float duration)
         {
@@ -24,16 +28,13 @@ namespace ActionCombat.AI
             staggerTimer = 0f;
             IsComplete = false;
 
-            // Deactivate hitbox if enemy was mid-attack
-            if (enemy.Hitbox != null) enemy.Hitbox.Deactivate();
-
-            UnityEngine.Debug.Log($"[AI] {enemy.gameObject.name} staggered for {staggerDuration:F2}s");
+            enemy.SetAnimSpeed(0f);
+            enemy.PlayHitAnim();
         }
 
         public override void Execute()
         {
             base.Execute();
-
             staggerTimer += Time.deltaTime;
 
             if (staggerTimer >= staggerDuration)

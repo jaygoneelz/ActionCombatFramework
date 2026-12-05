@@ -1,22 +1,27 @@
 using ActionCombat.Core.StateMachine;
-using UnityEngine;
 
 namespace ActionCombat.AI
 {
-    public class EnemyIdleState : EnemyState
+    public class EnemyIdleState : State
     {
+        private EnemyController enemy;
+
         public EnemyIdleState(StateMachine stateMachine, EnemyController enemy)
-            : base("EnemyIdle", stateMachine, enemy) { }
+            : base("EnemyIdle", stateMachine)
+        {
+            this.enemy = enemy;
+        }
 
         public override void Enter()
         {
             base.Enter();
+            enemy.SetAnimSpeed(0f);
         }
 
         public override void Execute()
         {
             base.Execute();
-            // Stand still, wait for player to enter detection range
+            enemy.SetAnimSpeed(0f);
         }
     }
 }

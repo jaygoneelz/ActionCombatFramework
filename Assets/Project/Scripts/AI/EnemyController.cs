@@ -5,10 +5,6 @@ using SM = ActionCombat.Core.StateMachine.StateMachine;
 
 namespace ActionCombat.AI
 {
-    /// <summary>
-    /// Enemy orchestrator. Uses data-driven EnemyData ScriptableObjects
-    /// for per-archetype configuration. Same FSM pattern as player.
-    /// </summary>
     [RequireComponent(typeof(HealthComponent))]
     public class EnemyController : MonoBehaviour
     {
@@ -18,7 +14,6 @@ namespace ActionCombat.AI
         [Header("References")]
         [SerializeField] private HitboxController hitbox;
 
-        // Properties — use EnemyData values with fallback defaults
         public float DetectionRange => enemyData != null ? enemyData.detectionRange : 10f;
         public float AttackRange => enemyData != null ? enemyData.attackRange : 2f;
         public float MoveSpeed => enemyData != null ? enemyData.moveSpeed : 3.5f;
@@ -30,27 +25,31 @@ namespace ActionCombat.AI
         public HealthComponent Health { get; private set; }
         public Transform Target { get; set; }
         public CharacterController CharController { get; private set; }
+        public Animator Animator { get; private set; }
         public SM DebugStateMachine => stateMachine;
         public EnemyData Data => enemyData;
 
         private SM stateMachine;
 
-        // States
         public EnemyIdleState IdleState { get; private set; }
         public EnemyChaseState ChaseState { get; private set; }
         public EnemyAttackState AttackState { get; private set; }
         public EnemyStaggerState StaggerState { get; private set; }
         public EnemyDeathState DeathState { get; private set; }
 
-        // Shared timers
         public float LastAttackTime { get; set; }
+
+        private static readonly int SpeedHash = UnityEngine.Animator.StringToHash("Speed");
+        private static readonly int TriggerAttackHash = UnityEngine.Animator.StringToHash("TriggerAttack");
+        private static readonly int TriggerHitHash = UnityEngine.Animator.StringToHash("TriggerHit");
+        private static readonly int TriggerDeathHash = UnityEngine.Animator.StringToHash("TriggerDeath");
 
         private void Awake()
         {
             Health = GetComponent<HealthComponent>();
             CharController = GetComponent<CharacterController>();
+            Animator = GetComponent<Animator>();
 
-            // Apply data-driven health
             if (enemyData != null)
             {
                 Health.SetMaxHealth(enemyData.maxHealth);
@@ -71,10 +70,6 @@ namespace ActionCombat.AI
                 Target = player.transform;
         }
 
-        /// <summary>
-        /// Apply body colour from EnemyData to the child renderer.
-        /// Creates a new material instance to avoid shared material issues.
-        /// </summary>
         private void ApplyBodyColor()
         {
             if (enemyData == null) return;
@@ -82,7 +77,6 @@ namespace ActionCombat.AI
             Renderer rend = GetComponentInChildren<Renderer>();
             if (rend != null)
             {
-                // Create instance so we don't modify the shared material
                 Material mat = new Material(rend.sharedMaterial);
                 mat.color = enemyData.bodyColor;
                 rend.material = mat;
@@ -99,12 +93,10 @@ namespace ActionCombat.AI
             StaggerState = new EnemyStaggerState(stateMachine, this);
             DeathState = new EnemyDeathState(stateMachine, this);
 
-            // Idle: detect player -> chase
             IdleState.AddTransition(new Transition(
                 "Idle->Chase", ChaseState,
                 () => Target != null && DistanceToTarget() < DetectionRange));
 
-            // Chase: in range -> attack, lost target -> idle
             ChaseState.AddTransition(new Transition(
                 "Chase->Attack", AttackState,
                 () => DistanceToTarget() < AttackRange &&
@@ -114,12 +106,10 @@ namespace ActionCombat.AI
                 "Chase->Idle", IdleState,
                 () => Target == null || DistanceToTarget() > DetectionRange * 1.5f));
 
-            // Attack: complete -> chase
             AttackState.AddTransition(new Transition(
                 "Attack->Chase", ChaseState,
                 () => AttackState.IsComplete));
 
-            // Stagger: complete -> chase
             StaggerState.AddTransition(new Transition(
                 "Stagger->Chase", ChaseState,
                 () => StaggerState.IsComplete && Health.IsAlive));
@@ -155,13 +145,48 @@ namespace ActionCombat.AI
         {
             if (Target == null || CharController == null) return;
 
+            float dist = DistanceToTarget();
+            float stopDist = AttackRange * 0.85f;
+
+            if (dist <= stopDist)
+            {
+                SetAnimSpeed(0f);
+                return;
+            }
+
             Vector3 direction = (Target.position - transform.position);
             direction.y = 0f;
             direction.Normalize();
 
             Vector3 move = direction * MoveSpeed * Time.deltaTime;
-            move.y = -9.81f * Time.deltaTime; // gravity
+            move.y = -9.81f * Time.deltaTime;
             CharController.Move(move);
+
+            SetAnimSpeed(MoveSpeed);
+        }
+
+        public void SetAnimSpeed(float speed)
+        {
+            if (Animator != null)
+                Animator.SetFloat(SpeedHash, speed);
+        }
+
+        public void PlayAttackAnim()
+        {
+            if (Animator != null)
+                Animator.SetTrigger(TriggerAttackHash);
+        }
+
+        public void PlayHitAnim()
+        {
+            if (Animator != null)
+                Animator.SetTrigger(TriggerHitHash);
+        }
+
+        public void PlayDeathAnim()
+        {
+            if (Animator != null)
+                Animator.SetTrigger(TriggerDeathHash);
         }
 
         private void OnDamaged(DamageData data)
