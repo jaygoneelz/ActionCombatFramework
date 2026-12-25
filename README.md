@@ -64,3 +64,7 @@ Assets/Project/
 ## Credits
 
 Character animations are from [Mixamo](https://www.mixamo.com/) (Adobe).
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You're free to use, study and change this code for any noncommercial purpose. Commercial use needs my written permission.
