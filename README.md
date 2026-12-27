@@ -2,7 +2,7 @@
 
 A melee combat framework for Unity, built from scratch to show combat feel and the tooling behind it. One generic state machine runs the player, the enemies and the UI, and three custom Editor windows make every state change, hitbox and hit inspectable.
 
-Portfolio page: [jaygoneelz.github.io](https://jaygoneelz.github.io/#work)
+Portfolio page: [jayneel.dev](https://jayneel.dev/#work)
 
 ## What's in it
 
